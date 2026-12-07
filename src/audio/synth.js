@@ -1,5 +1,6 @@
-// Synthesis kit for Glove Up audio. Every sound in the game is generated live with WebAudio —
-// no samples, no recordings, no borrowed music.
+// Synthesis kit for Glove Up audio. Every sound effect and all music is generated live with WebAudio —
+// no samples, no borrowed music. (The announcer's count and fixed calls are recorded clips made with fal's
+// text-to-speech: public/audio/announcer/, played by audio.js.)
 //
 // Layers (all importable in Node; nothing touches the DOM or an AudioContext at import time):
 //   1. Pure helpers — math, seeded RNG, noise/texture generators, soft-clip curve, level meter.

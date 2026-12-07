@@ -105,6 +105,9 @@ export const AUDIO_TUNING = Object.freeze({
   // ── announcer ──
   voice: Object.freeze({
     rate: 1.05, countRate: 1.2, pitch: 0.82, level: 1,
+    // recorded announcer lines (public/audio/announcer/*.mp3, made with fal's text-to-speech): the count and the fixed
+    // calls play these; anything else (names, results) and any clip not loaded yet falls back to speech synthesis
+    clips: true, clipBase: 'audio/announcer/', clipLevel: 1, clipSend: 0.18,
     // preferred system voices (first match wins; any English voice otherwise)
     preferred: Object.freeze([/Daniel/i, /Google UK English Male/i, /\bAlex\b/i, /Aaron/i, /Arthur/i, /\bFred\b/i,
       /Microsoft (Guy|Davis|Andrew|Christopher|Eric|Roger|Brian|Ryan|David|Mark)/i, /\bMale\b/i]),
@@ -243,6 +246,20 @@ export function callLine(call, { round, maxRounds, method, timeVoice = false } =
     case 'decision': return 'It goes to the judges!';
     default: return null;
   }
+}
+
+/** Announcer lines that have a recorded clip (public/audio/announcer/<key>.mp3), by their words in lower case. */
+export const ANNOUNCER_CLIPS = Object.freeze({
+  one: 'count-1', two: 'count-2', three: 'count-3', four: 'count-4', five: 'count-5',
+  six: 'count-6', seven: 'count-7', eight: 'count-8', nine: 'count-9', ten: 'count-10',
+  down: 'down', fight: 'fight', knockout: 'knockout', 'round one': 'round-1', 'round two': 'round-2',
+  'final round': 'final-round', 'it goes to the judges': 'decision',
+});
+
+/** The recorded clip for an announcer line ('Seven!' → 'count-7'), or null. */
+export function announcerClipKey(text) {
+  const k = String(text ?? '').toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+  return Object.prototype.hasOwnProperty.call(ANNOUNCER_CLIPS, k) ? ANNOUNCER_CLIPS[k] : null;
 }
 
 /** Make arbitrary text safe and short for speech synthesis. */
@@ -1013,6 +1030,8 @@ export class AudioEngine {
     this._voicesSettled = false;
     this._voice = null;
     this._speechWarm = false;
+    this._clips = new Map();     // recorded announcer lines: key → AudioBuffer (loaded once audio exists)
+    this._clipSrc = null;        // the clip playing now (a new interrupting line stops it)
     // announcer / presentation bookkeeping (see cuesForEvent: 'once' / 'fallback' groups)
     this._moments = new Map();   // moment key → engine time (s) it was last voiced/played
     this._deferred = [];         // fallback / later cue lists waiting on the audio clock: {key, at, window, stale, cues}
@@ -1095,6 +1114,7 @@ export class AudioEngine {
     this._pending.clear();
     this._deferred = [];
     this._cancelSpeech();
+    this._stopClip();
     this.scheduler?.stop();
     this._stopDrone(this.ctx ? this.ctx.currentTime : 0);
     if (this.crowd) { this.crowd.stop(0.05); this.crowd = null; }
@@ -1248,6 +1268,7 @@ export class AudioEngine {
     if (delayMs > 0) { this._later(delayMs, () => this.say(s, { interrupt, kind, n })); return true; }
     if (this._hidden || this._muted || this._voiceGain() <= 0) return false;
     this._logPush('say', s);
+    if (this._playClip(s, { interrupt })) return true;
     if (this._speechMode() === 'speech' && this._speak(s, { interrupt, kind })) return true;
     return this._beepSpeak(s, { kind, n });
   }
@@ -1337,6 +1358,7 @@ export class AudioEngine {
       if (typeof ctx.addEventListener === 'function') ctx.addEventListener('statechange', this._onState);
       if (ctx.state === 'running') this._onRunning();
     }
+    this._loadClips();
     // requests made before audio existed
     if (this._crowdWanted) this.startCrowd();
     if (this._musicWanted) this.player.play(this._musicWanted);
@@ -1915,6 +1937,60 @@ export class AudioEngine {
   _cancelSpeech() {
     try { this._speech?.synth?.cancel?.(); } catch { /* ignore */ }
     if (this._speaking) this._setSpeaking(false);
+  }
+
+  /** Fetch and decode the recorded announcer lines (same origin, once per context; a page only — not offline renders or Node). */
+  _loadClips() {
+    const V = this.T.voice, ctx = this.ctx;
+    if (!V.clips || this._offline || typeof fetch !== 'function' || typeof document === 'undefined' || typeof ctx?.decodeAudioData !== 'function') return;
+    for (const key of new Set(Object.values(ANNOUNCER_CLIPS))) {
+      let url;
+      try { url = new URL(`${V.clipBase}${key}.mp3`, document.baseURI).href; } catch { return; }
+      fetch(url)
+        .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); })
+        .then((data) => new Promise((ok, no) => { const p = ctx.decodeAudioData(data, ok, no); if (p && typeof p.then === 'function') p.then(ok, no); }))
+        .then((buf) => { if (this.ctx === ctx && !this._disposed) this._clips.set(key, buf); })
+        .catch((e) => {
+          if (!this._failed.has('clips')) { this._failed.add('clips'); console.warn('[audio] announcer clips unavailable — using speech synthesis', e); }
+        });
+    }
+  }
+
+  /** Play the recorded clip for this line, if there is one and it is loaded. */
+  _playClip(text, { interrupt = false } = {}) {
+    const key = announcerClipKey(text);
+    const buf = key ? this._clips.get(key) : null;
+    if (!buf || !this._canPlay()) return false;
+    const ctx = this.ctx, V = this.T.voice;
+    try {
+      if (interrupt) { this._stopClip(); try { this._speech?.synth?.cancel?.(); } catch { /* ignore */ } }
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const g = ctx.createGain();
+      g.gain.value = V.clipLevel;
+      const send = ctx.createGain();
+      send.gain.value = V.clipSend;
+      src.connect(g); g.connect(this.cat.voice.dry);
+      g.connect(send); send.connect(this.cat.voice.send);
+      src.onended = () => {
+        try { src.disconnect(); g.disconnect(); send.disconnect(); } catch { /* ignore */ }
+        if (this._clipSrc === src) { this._clipSrc = null; this._setSpeaking(false); }
+      };
+      src.start();
+      this._clipSrc = src;
+      this._setSpeaking(true, text);
+      this._logPush('clip', key);
+      return true;
+    } catch (e) {
+      this._fail('clip', e);
+      return false;
+    }
+  }
+
+  _stopClip() {
+    const src = this._clipSrc;
+    this._clipSrc = null;
+    if (src) { try { src.stop(); } catch { /* ignore */ } }
   }
 
   /** Formant syllables (or a pitched beep for counts) on the voice bus. */

@@ -59,6 +59,10 @@ notice and the licence. The full licence texts follow the list (A to E).
    Licence: MIT License (text E).
    In the build: Vite's small module-preload helper inside assets/main-*.js.
 
+7. Announcer voice clips (public/audio/announcer/*.mp3: the count "One" to "Ten" and the fixed calls), made for
+   this project with fal's text-to-speech service (https://fal.ai, model fal-ai/elevenlabs/tts/multilingual-v2).
+   In the build: audio/announcer/*.mp3.
+
 Playwright, used only to test the game, is not part of the game or of a build.
 
 ====================================================================================================

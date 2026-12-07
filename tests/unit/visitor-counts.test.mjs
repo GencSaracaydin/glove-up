@@ -65,5 +65,5 @@ test('visitor counts: started by src/main.js and by nothing else; the deploy kee
   assert.equal(cfg.outputDirectory, 'dist');
   const rule = (src) => cfg.headers.find((h) => h.source === src)?.headers.find((x) => x.key === 'Cache-Control')?.value || '';
   assert(/immutable/.test(rule('/assets/(.*)')), 'hashed assets cached for good');
-  assert(/max-age=\d+/.test(rule('/(models|mediapipe)/(.*)')), 'the pose model and runtime stay cached between visits');
+  assert(/max-age=\d+/.test(rule('/(models|mediapipe|audio)/(.*)')), 'the pose model, runtime and announcer clips stay cached between visits');
 });

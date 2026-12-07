@@ -1131,6 +1131,11 @@ RENDER_OUTRO (wipe, flash sting, replay drone, result jingle at 'banner', the `r
 "counter ready" cue on MATCH_DODGE plays only for a fresh dodge (`fresh !== false`, R2), and the
 announcer picks among on-device voices first (`localService !== false`), using an online voice only
 when there is no local English one (R5).
+Recorded announcer lines (2026-12-06): `ANNOUNCER_CLIPS` maps the count words and the fixed calls to clips in
+`public/audio/announcer/<key>.mp3` (generated with fal's text-to-speech, ElevenLabs Multilingual v2, voice
+"Brian"; trimmed and loudness-matched). `AudioEngine._loadClips` fetches them from the game's own origin once a
+live context exists; `say()` plays a loaded clip on the voice bus (an interrupting line stops the one before) and
+falls back to speech synthesis, then the beeps, for every other line or a clip that is not loaded.
 
 ### app/* — owner: integration
 ```js

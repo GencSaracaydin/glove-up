@@ -46,8 +46,10 @@ The public copy (see [Deploying](#deploying)) counts visits with Vercel Web Anal
 per visit, recorded on the game's own domain, with no cookies and nothing from the camera. Only a
 build made with `VITE_VISITOR_COUNTS=1` has that counter, and it never runs on `localhost` or
 `127.0.0.1`; `npm run build`, the dev server and the tests have none.
-The announcer speaks through the browser's speech synthesis, with a voice the game picks by itself,
-preferring one that runs on the device. In some browsers that can be an online voice (in Chrome, the
+The announcer's count ("One" … "Ten") and fixed calls ("Round one!", "Fight!", "Down!", "Knockout!", "Final
+round!", "It goes to the judges!") are recorded clips in `public/audio/announcer/`, made with fal's text-to-speech
+and served by the game itself. Every other line (the boxers' names, results) goes through the browser's speech
+synthesis, with a voice the game picks by itself, preferring one that runs on the device. In some browsers that can be an online voice (in Chrome, the
 voices named "Google …", when the system has no English voice of its own), and the browser then
 sends each spoken line to its speech service; with the Announcer volume at 0 (Settings → Sound)
 nothing is spoken. A production build is `npm run build` (output in `dist/`,
@@ -220,7 +222,8 @@ Changes apply immediately and are saved.
 
 **Designed by us** (estimates where the footage shows nothing, and every asset):
 - all characters, names, faces, the ring, the crowd, the HUD graphics, the meter design (our own
-  10-segment badge, not a pie), the VS and results cards, sounds, music and voice lines;
+  10-segment badge, not a pie), the VS and results cards, sounds, music and voice lines (the announcer's
+  recorded lines generated with fal's text-to-speech);
 - the webcam mapping of every move, the get-up meter (5 / 7 / 9 punches, or pump your arms), latency-fair defence,
   the judges and draws, rating losses (−40 KO / −25 decision), rematch ratings, glove unlocks;
 - the tutorial's "hold 1 s or do it 3 times, 10 s cap" rule, the training drills and medals.
@@ -240,7 +243,7 @@ Changes apply immediately and are saved.
 | `src/render/` | Three.js renderer, arena, cameras, effects, health meters, replay and outro, procedural boxers, faces, training props, art direction (`style.js`) |
 | `src/ui/` | Screens and menus, HUD, styles |
 | `src/core/` | Event bus, shared types, seeded RNG, profile storage |
-| `src/audio/` | Synthesised effects, crowd, announcer and music |
+| `src/audio/` | Synthesised effects, crowd and music; the announcer (recorded clips in `public/audio/announcer/`, else speech synthesis) |
 | `research/` | `spec.md` (functional spec, with requirement IDs cited in code comments) and `mechanics.md` (measured timings of the reference game) |
 
 ### URL parameters
